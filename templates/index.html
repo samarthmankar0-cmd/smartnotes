@@ -19,42 +19,92 @@
 <body>
   <div class="container">
     <header class="app-header">
-      <img src="{{ url_for('static', filename='img/logo.png') }}" alt="SmartNotes Logo" class="app-logo" style="width: 80px; height: 80px; border-radius: 20px; margin-bottom: 10px;">
+      <img src="{{ url_for('static', filename='img/logo.png') }}" alt="SmartNotes Logo"
+           class="app-logo" style="width: 80px; height: 80px; border-radius: 20px; margin-bottom: 10px;">
       <h1 class="title">SmartNotes</h1>
       <p class="subtitle">Voice to Organized Notes</p>
     </header>
 
-    <main>
-      <div class="mic-wrap">
-        <img id="micIcon" src="{{ url_for('static', filename='img/mic.png') }}" alt="mic">
-      </div>
+    <main class="main-layout">
+      <div class="input-box">
+        <div class="mic-wrap">
+          <img id="micIcon" src="{{ url_for('static', filename='img/mic.png') }}" alt="mic">
+        </div>
 
-      <div class="controls">
-        <button id="recordBtn" class="btn btn-record">Start Recording</button>
-      </div>
+        <div class="controls">
+          <button id="recordBtn" class="btn btn-record">Start Recording</button>
+        </div>
 
-      <textarea id="transcript" placeholder="Your voice will appear here..."></textarea>
+        <textarea id="transcript" placeholder="Enter your paragraph or record voice..."></textarea>
 
-      <div class="action-row">
-        <button id="summarizeBtn" class="btn btn-primary">Summarize</button>
-        <button id="saveBtn" class="btn btn-secondary">Save</button>
-      </div>
+        <div class="action-row">
+          <button id="summarizeBtn" class="btn btn-primary">Summarize</button>
+          <button id="saveBtn" class="btn btn-secondary">Save</button>
+        </div>
 
-      <div id="message" class="message"></div>
+        <div id="message" class="message"></div>
 
-      <div class="footer-links">
-        <a href="/notes">View All Notes</a>
+        <div class="footer-links">
+          <a href="/notes">View All Notes</a>
+        </div>
+
+        <!-- Summary Output (Hidden initially) -->
+        <div id="summaryOutput" class="summary-box hidden">
+          <h3>Summarized Text</h3>
+          <p id="summaryText"></p>
+        </div>
       </div>
     </main>
   </div>
 
   <script>
-    // Register Service Worker for PWA
+    // ✅ Register Service Worker for PWA
     if ('serviceWorker' in navigator) {
       navigator.serviceWorker.register('/sw.js').then(() => {
         console.log('Service Worker registered');
       }).catch(console.error);
     }
+
+    // ✅ Summarize button logic
+    document.getElementById("summarizeBtn").addEventListener("click", async () => {
+      const text = document.getElementById("transcript").value;
+      if (!text.trim()) {
+        alert("Please enter or record some text!");
+        return;
+      }
+
+      const res = await fetch("/summarize", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ text }),
+      });
+
+      const data = await res.json();
+      document.getElementById("summaryText").textContent = data.summary;
+
+      // Show summary box
+      const summaryBox = document.getElementById("summaryOutput");
+      summaryBox.classList.remove("hidden");
+      summaryBox.classList.add("fade-in");
+    });
+
+    // ✅ Save note to Flask backend
+    document.getElementById("saveBtn").addEventListener("click", async () => {
+      const text = document.getElementById("transcript").value;
+      if (!text.trim()) {
+        alert("Please enter or record some text before saving!");
+        return;
+      }
+
+      const res = await fetch("/save_note", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ note: text }),
+      });
+
+      const data = await res.json();
+      alert(data.message);
+    });
   </script>
 </body>
 </html>

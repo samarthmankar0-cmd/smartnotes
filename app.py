@@ -1,55 +1,145 @@
-from flask import Flask, render_template, request, jsonify
-from flask_cors import CORS
-from transformers import pipeline
-import os
+from flask import Flask, render_template, request, redirect, session, jsonify
+from functools import wraps
+import sqlite3
 
 app = Flask(__name__)
-CORS(app)
+app.secret_key = "smartnote_secret_key"
 
-# Load summarization model
-summarizer = pipeline("summarization", model="facebook/bart-large-cnn")
 
-NOTES_FILE = "notes.txt"
+# ---------- Create DB if not exists ----------
+def init_db():
+    conn = sqlite3.connect("notes.db")
+    c = conn.cursor()
 
-@app.route('/')
+    # Notes table
+    c.execute("""
+        CREATE TABLE IF NOT EXISTS notes (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            content TEXT NOT NULL,
+            user_id INTEGER
+        )
+    """)
+
+    # Users table
+    c.execute("""
+        CREATE TABLE IF NOT EXISTS users (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            username TEXT,
+            email TEXT,
+            password TEXT
+        )
+    """)
+
+    conn.commit()
+    conn.close()
+
+
+init_db()
+
+
+# ---------- LOGIN REQUIRED DECORATOR ----------
+def login_required(func):
+    @wraps(func)      # 🔥 FIX: Prevent Flask from thinking all functions are "wrapper"
+    def wrapper(*args, **kwargs):
+        if "user_id" not in session:
+            return redirect("/login")
+        return func(*args, **kwargs)
+    return wrapper
+
+
+# ---------- ROUTES ----------
+@app.route("/")
+@login_required
 def home():
-    return render_template('index.html')
+    return render_template("index.html")
 
-@app.route('/summarize', methods=['POST'])
-def summarize():
-    try:
-        data = request.get_json()
-        text = data.get('text', '')
-        if not text.strip():
-            return jsonify({'summary': 'No text provided.'})
-        summary = summarizer(text, max_length=100, min_length=30, do_sample=False)
-        return jsonify({'summary': summary[0]['summary_text']})
-    except Exception as e:
-        return jsonify({'summary': f'Error: {str(e)}'})
 
-# ✅ Save note to file
-@app.route('/save', methods=['POST'])
+@app.route("/login")
+def login_page():
+    return render_template("login.html")
+
+
+@app.route("/signup")
+def signup_page():
+    return render_template("signup.html")
+
+
+@app.route("/do_signup", methods=["POST"])
+def do_signup():
+    username = request.form.get("username")
+    email = request.form.get("email")
+    password = request.form.get("password")
+
+    conn = sqlite3.connect("notes.db")
+    c = conn.cursor()
+
+    c.execute("INSERT INTO users (username, email, password) VALUES (?, ?, ?)",
+              (username, email, password))
+    conn.commit()
+    conn.close()
+
+    return redirect("/login")
+
+
+@app.route("/do_login", methods=["POST"])
+def do_login():
+    email = request.form.get("email")
+    password = request.form.get("password")
+
+    conn = sqlite3.connect("notes.db")
+    c = conn.cursor()
+
+    c.execute("SELECT id FROM users WHERE email=? AND password=?", 
+              (email, password))
+    user = c.fetchone()
+    conn.close()
+
+    if user:
+        session["user_id"] = user[0]
+        return redirect("/")
+    else:
+        return "Invalid login details"
+
+
+@app.route("/logout")
+def logout():
+    session.clear()
+    return redirect("/login")
+
+
+@app.route("/save_note", methods=["POST"])
+@login_required
 def save_note():
-    try:
-        data = request.get_json()
-        note = data.get("text", "").strip()
-        if not note:
-            return jsonify({"message": "Empty note not saved."})
+    data = request.get_json()
+    note = data.get("note", "")
 
-        with open(NOTES_FILE, "a", encoding="utf-8") as f:
-            f.write(note + "\n")
-        return jsonify({"message": "Note saved successfully!"})
-    except Exception as e:
-        return jsonify({"message": f"Error saving note: {str(e)}"})
+    if note.strip() == "":
+        return jsonify({"message": "Cannot save empty note!"})
 
-# ✅ View all saved notes
+    conn = sqlite3.connect("notes.db")
+    c = conn.cursor()
+
+    c.execute("INSERT INTO notes (content, user_id) VALUES (?, ?)", 
+              (note, session["user_id"]))
+    conn.commit()
+    conn.close()
+
+    return jsonify({"message": "Saved in app successfully!"})
+
+
 @app.route("/notes")
-def view_notes():
-    notes = []
-    if os.path.exists(NOTES_FILE):
-        with open(NOTES_FILE, "r", encoding="utf-8") as f:
-            notes = [line.strip() for line in f.readlines() if line.strip()]
-    return render_template("notes.html", notes=notes)
+@login_required
+def notes():
+    conn = sqlite3.connect("notes.db")
+    c = conn.cursor()
+
+    c.execute("SELECT id, content FROM notes WHERE user_id=? ORDER BY id DESC",
+              (session["user_id"],))
+    data = c.fetchall()
+    conn.close()
+
+    return render_template("notes.html", notes=data)
+
 
 if __name__ == "__main__":
     app.run(debug=True)

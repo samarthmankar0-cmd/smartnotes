@@ -2,8 +2,7 @@
 <html lang="en">
 <head>
   <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>Saved Notes - SmartNotes</title>
+  <title>Your Notes - SmartNotes</title>
   <link rel="stylesheet" href="{{ url_for('static', filename='css/style.css') }}">
 </head>
 <body>
@@ -11,16 +10,16 @@
     <h1>Your Saved Notes</h1>
 
     {% if notes %}
-      <ul class="note-list">
+      <ul class="notes-list">
         {% for note in notes %}
           <li class="note-item">{{ note }}</li>
         {% endfor %}
       </ul>
     {% else %}
-      <p>No notes saved yet.</p>
+      <p class="no-notes">No notes saved yet.</p>
     {% endif %}
 
-    <a href="/" class="btn btn-primary">Back to Home</a>
+    <a href="/" class="btn btn-secondary">Back to Home</a>
   </div>
 </body>
 </html>
